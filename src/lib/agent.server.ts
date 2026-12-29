@@ -13,13 +13,13 @@ export type AgentEvent =
   | { type: "final"; text: string }
   | { type: "error"; text: string };
 
-export type ChatTurn = { role: "user" | "assistant"; text: string };
+export type ChatTurn = { role: "user" | "assistant"; text: string; images?: string[] };
 
 type Json = Record<string, unknown>;
 type ToolCall = { id: string; type?: string; function: { name: string; arguments: string } };
 type Message = {
   role: string;
-  content?: string | null;
+  content?: string | null | { type: string; text?: string; image_url?: { url: string } }[];
   tool_calls?: ToolCall[];
   tool_call_id?: string;
   [k: string]: unknown;
@@ -134,7 +134,15 @@ export async function runDepofAgent(
   const tools = mcp ? toolsFor(mcp.tools) : [];
   const messages: Message[] = [
     { role: "system", content: systemPrompt(userName, mcp?.instructions ?? "", !!mcp) },
-    ...history.slice(-20).map((turn) => ({ role: turn.role, content: turn.text.slice(0, 8000) })),
+    ...history.slice(-20).map((turn) => ({
+      role: turn.role,
+      content: turn.images?.length
+        ? [
+            { type: "text", text: turn.text.slice(0, 8000) || "Describe esta imagen con detalle." },
+            ...turn.images.slice(0, 3).map((url) => ({ type: "image_url", image_url: { url } })),
+          ]
+        : turn.text.slice(0, 8000),
+    })),
   ];
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
