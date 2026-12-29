@@ -724,7 +724,7 @@ export function ChatApp() {
             <div className="mb-2 flex gap-2 overflow-x-auto rounded-xl border border-white/10 bg-black/70 p-2">
               {attachedImages.map((src, index) => (
                 <div key={`${index}-${src.slice(-16)}`} className="relative shrink-0">
-                  <img src={src} alt={`Vista previa ${index + 1}`} className="size-16 rounded-lg border border-white/10 object-cover" />
+                  <img src={src} alt={`Vista previa ${index + 1}`} className="size-16 rounded-lg border border-white/10 bg-zinc-900 object-contain" />
                   <button type="button" onClick={() => setAttachedImages((items) => items.filter((_, i) => i !== index))} aria-label="Quitar imagen" className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full border border-white/15 bg-zinc-900 text-zinc-200 shadow"><X className="size-3.5" /></button>
                 </div>
               ))}
