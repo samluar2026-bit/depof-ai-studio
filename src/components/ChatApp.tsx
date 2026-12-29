@@ -47,6 +47,16 @@ function openLink(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
+function AttachImageGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 5.5h8l1.2 2H20a1.5 1.5 0 0 1 1.5 1.5v8A2.5 2.5 0 0 1 19 19.5H5A2.5 2.5 0 0 1 2.5 17V9A1.5 1.5 0 0 1 4 7.5h2.8L8 5.5Z" />
+      <circle cx="12" cy="13" r="3.2" />
+      <path d="M18 3v4M16 5h4" />
+    </svg>
+  );
+}
+
 /* ---------- Entrada solo con nombre ---------- */
 function NameGate({ onEnter }: { onEnter: (name: string) => void }) {
   const [name, setName] = useState("");
@@ -294,6 +304,8 @@ export function ChatApp() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [input, setInput] = useState("");
+  const [attachedImages, setAttachedImages] = useState<string[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [animateId, setAnimateId] = useState<string | null>(null);
   const [sidebar, setSidebar] = useState(false);
@@ -331,17 +343,19 @@ export function ChatApp() {
 
   const send = async (raw: string) => {
     const text = raw.trim();
-    if (!text || busy) return;
+    const images = attachedImages;
+    if ((!text && !images.length) || busy) return;
     setInput("");
+    setAttachedImages([]);
     let chatId = activeId;
-    const userMsg: ChatMessage = { id: uid(), role: "user", text, createdAt: Date.now() };
+    const userMsg: ChatMessage = { id: uid(), role: "user", text, images, createdAt: Date.now() };
     let history: ChatMessage[];
     if (!active) {
       chatId = uid();
       history = [userMsg];
       const chat: Chat = {
         id: chatId,
-        title: titleFrom(text),
+        title: titleFrom(text || "Imagen adjunta"),
         updatedAt: Date.now(),
         messages: history,
       };
@@ -363,7 +377,7 @@ export function ChatApp() {
         signal: controller.signal,
         body: JSON.stringify({
           name,
-          messages: history.map((m) => ({ role: m.role, text: m.text })),
+          messages: history.map((m) => ({ role: m.role, text: m.text, images: m.images })),
         }),
       });
       if (!res.ok || !res.body)
@@ -430,6 +444,34 @@ export function ChatApp() {
     updateChat(id, (c) => ({ ...c, messages: [...c.messages, reply], updatedAt: Date.now() }));
     setLive(null);
     abortRef.current = null;
+  };
+
+  const addImages = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const selected = Array.from(files)
+      .filter((file) => file.type.startsWith("image/"))
+      .slice(0, 3 - attachedImages.length);
+    const resized = await Promise.all(selected.map((file) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+      reader.onload = () => {
+        const image = new window.Image();
+        image.onerror = () => reject(new Error("La imagen no es válida."));
+        image.onload = () => {
+          const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const context = canvas.getContext("2d");
+          if (!context) return reject(new Error("No se pudo procesar la imagen."));
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
+        };
+        image.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    })));
+    setAttachedImages((current) => [...current, ...resized].slice(0, 3));
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -621,6 +663,13 @@ export function ChatApp() {
                   key={m.id}
                   className="depof-in max-w-[85%] self-end whitespace-pre-wrap break-words rounded-2xl rounded-tr-md border border-white/10 bg-zinc-900 px-4 py-2.5 text-[15px] text-zinc-100"
                 >
+                  {m.images?.length ? (
+                    <div className="mb-2 flex flex-wrap justify-end gap-2">
+                      {m.images.map((src, index) => (
+                        <img key={`${m.id}-${index}`} src={src} alt={`Imagen adjunta ${index + 1}`} className="max-h-48 max-w-[min(100%,240px)] rounded-xl border border-white/10 object-contain" />
+                      ))}
+                    </div>
+                  ) : null}
                   {m.text}
                 </div>
               ) : (
@@ -643,7 +692,23 @@ export function ChatApp() {
           }}
           className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
+          {attachedImages.length > 0 && (
+            <div className="mb-2 flex gap-2 overflow-x-auto rounded-xl border border-white/10 bg-black/70 p-2">
+              {attachedImages.map((src, index) => (
+                <div key={`${index}-${src.slice(-16)}`} className="relative shrink-0">
+                  <img src={src} alt={`Vista previa ${index + 1}`} className="size-16 rounded-lg border border-white/10 object-cover" />
+                  <button type="button" onClick={() => setAttachedImages((items) => items.filter((_, i) => i !== index))} aria-label="Quitar imagen" className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full border border-white/15 bg-zinc-900 text-zinc-200 shadow"><X className="size-3.5" /></button>
+                </div>
+              ))}
+              <span className="self-center px-1 text-xs text-zinc-500">{attachedImages.length}/3 imágenes</span>
+            </div>
+          )}
+          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple className="hidden" onChange={(e) => { void addImages(e.target.files); e.currentTarget.value = ""; }} />
           <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-black p-2 shadow-xl transition focus-within:border-primary/40">
+            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy || attachedImages.length >= 3} aria-label="Adjuntar imágenes" title="Adjuntar imágenes" className="group flex h-10 shrink-0 items-center gap-2 rounded-xl border border-primary/35 bg-primary/15 px-3 text-primary shadow-[0_0_18px_-8px_var(--primary)] transition hover:border-primary/70 hover:bg-primary/25 hover:shadow-[0_0_24px_-6px_var(--primary)] disabled:opacity-40">
+              <AttachImageGlyph />
+              <span className="text-xs font-semibold">Adjuntar</span>
+            </button>
             <textarea
               ref={textareaRef}
               rows={1}
@@ -666,7 +731,7 @@ export function ChatApp() {
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!input.trim() && !attachedImages.length}
                 aria-label="Enviar"
                 className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition hover:brightness-110 disabled:opacity-40"
               >
