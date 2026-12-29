@@ -458,14 +458,33 @@ export function ChatApp() {
         const image = new window.Image();
         image.onerror = () => reject(new Error("La imagen no es válida."));
         image.onload = () => {
-          const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+          let scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+          let quality = 0.86;
+          let dataUrl = "";
+          const maxDataUrlLength = 850_000;
           const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(image.width * scale));
-          canvas.height = Math.max(1, Math.round(image.height * scale));
           const context = canvas.getContext("2d");
           if (!context) return reject(new Error("No se pudo procesar la imagen."));
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.78));
+          for (let attempt = 0; attempt < 10; attempt++) {
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            // JPEG no admite transparencia: pintar primero un fondo blanco evita que
+            // las zonas transparentes de capturas/PNG aparezcan negras.
+            context.fillStyle = "#fff";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+            if (dataUrl.length <= maxDataUrlLength) break;
+            if (quality > 0.56) quality -= 0.1;
+            else {
+              scale *= 0.85;
+              quality = 0.82;
+            }
+          }
+          if (!dataUrl || dataUrl.length > maxDataUrlLength) {
+            return reject(new Error("La imagen es demasiado grande para adjuntarla. Prueba con una captura más pequeña."));
+          }
+          resolve(dataUrl);
         };
         image.src = String(reader.result);
       };
