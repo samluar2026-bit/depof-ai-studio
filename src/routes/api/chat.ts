@@ -19,7 +19,15 @@ export const Route = createFileRoute("/api/chat")({
               !!m &&
               typeof m === "object" &&
               ((m as ChatTurn).role === "user" || (m as ChatTurn).role === "assistant") &&
-              typeof (m as ChatTurn).text === "string",
+              typeof (m as ChatTurn).text === "string" &&
+              (!((m as ChatTurn).images) ||
+                (Array.isArray((m as ChatTurn).images) &&
+                  (m as ChatTurn).images!.length <= 3 &&
+                  (m as ChatTurn).images!.every((image) =>
+                    typeof image === "string" &&
+                    /^data:image\/(jpeg|png|webp);base64,/.test(image) &&
+                    image.length <= 1_000_000,
+                  ))),
           )
           .slice(-30);
         if (!name || !history.length || history[history.length - 1]!.role !== "user")
