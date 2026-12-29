@@ -455,29 +455,38 @@ export function ChatApp() {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
       reader.onload = () => {
+        const original = String(reader.result ?? "");
+        const maxDataUrlLength = 850_000;
+        const supportedOriginal = /^data:image\/(jpeg|png|webp);base64,/.test(original);
+
+        // Mantener los bytes originales cuando caben en el límite. Así no se
+        // altera el color ni se pierde contenido por una conversión innecesaria.
+        if (supportedOriginal && original.length <= maxDataUrlLength) {
+          resolve(original);
+          return;
+        }
+
         const image = new window.Image();
-        image.onerror = () => reject(new Error("La imagen no es válida."));
+        image.onerror = () => reject(new Error("La imagen no es válida o el navegador no pudo decodificarla."));
         image.onload = () => {
-          let scale = Math.min(1, 1280 / Math.max(image.width, image.height));
-          let quality = 0.86;
+          let scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+          let quality = 0.9;
           let dataUrl = "";
-          const maxDataUrlLength = 850_000;
           const canvas = document.createElement("canvas");
           const context = canvas.getContext("2d");
           if (!context) return reject(new Error("No se pudo procesar la imagen."));
-          for (let attempt = 0; attempt < 10; attempt++) {
+          for (let attempt = 0; attempt < 12; attempt++) {
             canvas.width = Math.max(1, Math.round(image.width * scale));
             canvas.height = Math.max(1, Math.round(image.height * scale));
-            // JPEG no admite transparencia: pintar primero un fondo blanco evita que
-            // las zonas transparentes de capturas/PNG aparezcan negras.
+            context.clearRect(0, 0, canvas.width, canvas.height);
             context.fillStyle = "#fff";
             context.fillRect(0, 0, canvas.width, canvas.height);
             context.drawImage(image, 0, 0, canvas.width, canvas.height);
             dataUrl = canvas.toDataURL("image/jpeg", quality);
             if (dataUrl.length <= maxDataUrlLength) break;
-            if (quality > 0.56) quality -= 0.1;
+            if (quality > 0.55) quality -= 0.1;
             else {
-              scale *= 0.85;
+              scale *= 0.8;
               quality = 0.82;
             }
           }
@@ -486,7 +495,7 @@ export function ChatApp() {
           }
           resolve(dataUrl);
         };
-        image.src = String(reader.result);
+        image.src = original;
       };
       reader.readAsDataURL(file);
     })));
