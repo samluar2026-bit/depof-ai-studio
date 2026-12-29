@@ -13,21 +13,30 @@ export const Route = createFileRoute("/api/chat")({
           return Response.json({ error: "JSON no válido" }, { status: 400 });
         }
         const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : "";
-        const history = (Array.isArray(body.messages) ? body.messages : [])
+        const incoming = Array.isArray(body.messages) ? body.messages : [];
+        const hasInvalidImage = incoming.some((m) => {
+          if (!m || typeof m !== "object" || !Array.isArray((m as ChatTurn).images)) return false;
+          const images = (m as ChatTurn).images!;
+          return images.length > 3 || images.some((image) =>
+            typeof image !== "string" ||
+            !/^data:image\/(jpeg|png|webp);base64,/.test(image) ||
+            image.length > 1_000_000,
+          );
+        });
+        if (hasInvalidImage) {
+          return Response.json(
+            { error: "Una imagen no se pudo adjuntar correctamente o supera el límite. Vuelve a seleccionarla." },
+            { status: 413 },
+          );
+        }
+        const history = incoming
           .filter(
             (m): m is ChatTurn =>
               !!m &&
               typeof m === "object" &&
               ((m as ChatTurn).role === "user" || (m as ChatTurn).role === "assistant") &&
               typeof (m as ChatTurn).text === "string" &&
-              (!((m as ChatTurn).images) ||
-                (Array.isArray((m as ChatTurn).images) &&
-                  (m as ChatTurn).images!.length <= 3 &&
-                  (m as ChatTurn).images!.every((image) =>
-                    typeof image === "string" &&
-                    /^data:image\/(jpeg|png|webp);base64,/.test(image) &&
-                    image.length <= 1_000_000,
-                  ))),
+              (!((m as ChatTurn).images) || Array.isArray((m as ChatTurn).images)),
           )
           .slice(-30);
         if (!name || !history.length || history[history.length - 1]!.role !== "user")
