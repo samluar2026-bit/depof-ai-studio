@@ -19,7 +19,7 @@ type Json = Record<string, unknown>;
 type ToolCall = { id: string; type?: string; function: { name: string; arguments: string } };
 type Message = {
   role: string;
-  content?: string | null;
+  content?: string | null | { type: string; text?: string; image_url?: { url: string } }[];
   tool_calls?: ToolCall[];
   tool_call_id?: string;
   [k: string]: unknown;
